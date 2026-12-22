@@ -8,7 +8,7 @@ Type=simple
 User=mp3radio
 Group=mp3radio
 WorkingDirectory=/opt/mp3radio
-ExecStart=/opt/mp3radio/mp3radio -addr :80 -dir /opt/mp3radio/music -minfree 4096
+ExecStart=/opt/mp3radio/mp3radio -addr :80 -dir /opt/mp3radio/music -minfree 4096 -maxmin 240
 # Cho phép bind cổng 80 dù chạy bằng user thường.
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
