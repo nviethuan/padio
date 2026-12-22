@@ -1,0 +1,7 @@
+.env
+
+music/*.mp3
+
+.DS_Store
+
+.freebuff

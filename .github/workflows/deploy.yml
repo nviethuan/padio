@@ -1,0 +1,98 @@
+name: Deploy to EC2
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-ec2
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: PRODUCTION
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Setup SSH
+        env:
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/ec2_key
+          chmod 600 ~/.ssh/ec2_key
+          ssh-keyscan -H "$EC2_HOST" >> ~/.ssh/known_hosts
+
+      # Chọn kiến trúc CPU khi build:
+      # - Nếu có repository variable EC2_ARCH (amd64 hoặc arm64) thì dùng giá trị đó.
+      # - Nếu không, chạy `uname -m` trên EC2 để tự nhận biết (x86_64 -> amd64, aarch64/arm64 -> arm64).
+      - name: Resolve target arch
+        id: arch
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+          ARCH_OVERRIDE: ${{ vars.EC2_ARCH }}
+        run: |
+          set -euo pipefail
+          case "${ARCH_OVERRIDE:-}" in
+            amd64|arm64) arch="$ARCH_OVERRIDE" ;;
+            "") arch="" ;;
+            *) echo "EC2_ARCH không hợp lệ: '$ARCH_OVERRIDE' (dùng amd64 hoặc arm64)"; exit 1 ;;
+          esac
+          if [ -z "$arch" ]; then
+            m=$(ssh -i ~/.ssh/ec2_key "$EC2_USER@$EC2_HOST" uname -m)
+            case "$m" in
+              x86_64|amd64) arch=amd64 ;;
+              aarch64|arm64) arch=arm64 ;;
+              *) echo "Không nhận biết được kiến trúc EC2: '$m' (đặt biến EC2_ARCH=amd64 hoặc arm64)"; exit 1 ;;
+            esac
+          fi
+          echo "Build cho linux/$arch"
+          echo "arch=$arch" >> "$GITHUB_OUTPUT"
+
+      # Build binary Linux tĩnh (CGO tắt) cho đúng kiến trúc của EC2.
+      - name: Build
+        env:
+          GOARCH: ${{ steps.arch.outputs.arch }}
+        run: |
+          mkdir -p dist
+          CGO_ENABLED=0 GOOS=linux GOARCH="$GOARCH" go build -trimpath -o dist/mp3radio .
+
+      - name: Copy files to EC2
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+        run: |
+          scp -i ~/.ssh/ec2_key dist/mp3radio deploy/mp3radio.service "$EC2_USER@$EC2_HOST:/tmp/"
+
+      # Cài binary vào /opt/mp3radio, cập nhật systemd unit rồi khởi động lại.
+      # Folder nhạc (/opt/mp3radio/music) và file .env được giữ nguyên qua các lần deploy.
+      - name: Install and restart service
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+        run: |
+          ssh -i ~/.ssh/ec2_key "$EC2_USER@$EC2_HOST" 'bash -s' <<'EOF'
+          set -euo pipefail
+          id -u mp3radio >/dev/null 2>&1 || sudo useradd --system --no-create-home --shell /usr/sbin/nologin mp3radio
+          sudo mkdir -p /opt/mp3radio/music
+          sudo install -m 755 /tmp/mp3radio /opt/mp3radio/mp3radio.new
+          sudo mv /opt/mp3radio/mp3radio.new /opt/mp3radio/mp3radio
+          sudo install -m 644 /tmp/mp3radio.service /etc/systemd/system/mp3radio.service
+          sudo chown -R mp3radio:mp3radio /opt/mp3radio
+          sudo systemctl daemon-reload
+          sudo systemctl enable mp3radio
+          sudo systemctl restart mp3radio
+          sleep 1
+          curl -fsS http://127.0.0.1/healthz
+          echo
+          rm -f /tmp/mp3radio /tmp/mp3radio.service
+          EOF
