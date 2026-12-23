@@ -29,6 +29,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/gorilla/websocket"
 )
 
 const (
@@ -53,6 +55,8 @@ type Hub struct {
 	track   string
 	trackAt time.Time      // thời điểm (theo đồng hồ stream) bài hiện tại bắt đầu
 	trackD  time.Duration  // thời lượng bài hiện tại
+
+	onChange func() // gọi khi trạng thái /now có thể đã đổi
 }
 
 func NewHub(prebuffer time.Duration) *Hub {
@@ -62,11 +66,12 @@ func NewHub(prebuffer time.Duration) *Hub {
 func (h *Hub) subscribe() chan []byte {
 	ch := make(chan []byte, clientBuf)
 	h.mu.Lock()
-	defer h.mu.Unlock()
 	for _, c := range h.history {
 		ch <- c.data
 	}
 	h.clients[ch] = struct{}{}
+	h.mu.Unlock()
+	h.notifyChange()
 	return ch
 }
 
@@ -74,6 +79,23 @@ func (h *Hub) unsubscribe(ch chan []byte) {
 	h.mu.Lock()
 	delete(h.clients, ch)
 	h.mu.Unlock()
+	h.notifyChange()
+}
+
+// SetOnChange đặt hàm được gọi khi trạng thái /now có thể đã đổi.
+func (h *Hub) SetOnChange(f func()) {
+	h.mu.Lock()
+	h.onChange = f
+	h.mu.Unlock()
+}
+
+func (h *Hub) notifyChange() {
+	h.mu.Lock()
+	f := h.onChange
+	h.mu.Unlock()
+	if f != nil {
+		f()
+	}
 }
 
 func (h *Hub) broadcast(c chunk) {
@@ -108,6 +130,7 @@ func (h *Hub) setTrack(name string, start time.Time, dur time.Duration) {
 	h.mu.Lock()
 	h.track, h.trackAt, h.trackD = name, start, dur
 	h.mu.Unlock()
+	h.notifyChange()
 }
 
 // shiftTrackStart dời mốc bắt đầu khi đồng hồ stream bị reset giữa bài.
@@ -120,7 +143,6 @@ func (h *Hub) shiftTrackStart(d time.Duration) {
 // stopAll ngắt mọi client đang nghe và xoá đệm lịch sử.
 func (h *Hub) stopAll() {
 	h.mu.Lock()
-	defer h.mu.Unlock()
 	h.history = nil
 	h.histDur = 0
 	for ch := range h.clients {
@@ -133,6 +155,8 @@ func (h *Hub) stopAll() {
 		default:
 		}
 	}
+	h.mu.Unlock()
+	h.notifyChange()
 }
 
 type Status struct {
@@ -191,6 +215,24 @@ type Radio struct {
 	running   bool     // false = radio đang dừng
 	wake      chan struct{}
 	auth      *Auth
+
+	onTracksChange func() // gọi khi danh sách file trong folder nhạc có thể đã đổi
+}
+
+// SetOnTracksChange đặt hàm được gọi khi danh sách bài có thể đã đổi.
+func (r *Radio) SetOnTracksChange(f func()) {
+	r.mu.Lock()
+	r.onTracksChange = f
+	r.mu.Unlock()
+}
+
+func (r *Radio) tracksChanged() {
+	r.mu.Lock()
+	f := r.onTracksChange
+	r.mu.Unlock()
+	if f != nil {
+		f()
+	}
 }
 
 // requestJump ghi yêu cầu chuyển bài; yêu cầu cũ chưa xử lý bị thay thế.
@@ -234,6 +276,7 @@ func (r *Radio) Start() {
 	case r.wake <- struct{}{}:
 	default:
 	}
+	r.hub.notifyChange()
 }
 
 // Stop dừng radio và ngắt các client đang nghe /stream.
@@ -788,6 +831,7 @@ func (r *Radio) handleUpload(w http.ResponseWriter, req *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "không lưu được file"})
 		return
 	}
+	r.tracksChanged()
 	writeJSON(w, http.StatusCreated, map[string]string{"name": name})
 }
 
@@ -833,12 +877,14 @@ func (r *Radio) handleTrackItem(w http.ResponseWriter, req *http.Request) {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "không đổi tên được"})
 			return
 		}
+		r.tracksChanged()
 		writeJSON(w, http.StatusOK, map[string]string{"name": name})
 	case http.MethodDelete:
 		if err := os.Remove(src); err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "không xoá được"})
 			return
 		}
+		r.tracksChanged()
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	default:
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "dùng PUT hoặc DELETE"})
@@ -978,6 +1024,35 @@ func main() {
 	go radio.Run(ctx)
 
 	dl := NewDownloader(*ytdlp, *dir, *maxMin, *token, radio, auth, minFree)
+
+	// /now và /jobs dùng WebSocket: server đẩy bản tin khi trạng thái đổi.
+	nowRoom := newWSRoom(func() []byte { return nowJSON(hub, radio, false) })
+	hub.SetOnChange(nowRoom.broadcast)
+	jobsRoom := newWSRoom(func() []byte { return jobsJSON(dl) })
+	dl.SetOnChange(throttle(jobsRoom.broadcast, 200*time.Millisecond))
+
+	// /tracks và /disk cũng dùng WebSocket: đẩy lại khi bài đổi, và quét định kỳ
+	// ở phía server để vẫn thấy file được thêm/xoá ngoài app.
+	tracksRoom := newWSRoom(func() []byte { return tracksJSON(radio) })
+	diskRoom := newWSRoom(func() []byte { return diskJSON(radio) })
+	radio.SetOnTracksChange(func() {
+		tracksRoom.broadcast()
+		diskRoom.broadcast()
+	})
+	go func() {
+		t := time.NewTicker(10 * time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				tracksRoom.broadcast()
+				diskRoom.broadcast()
+			}
+		}
+	}()
+
 	dl.cleanIncoming() // dọn file tải dở từ lần chạy trước, kể cả khi thiếu yt-dlp
 	if dl.Available() {
 		go dl.Run(ctx)
@@ -988,7 +1063,11 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/stream", hub.handleStream)
-	mux.HandleFunc("/now", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("/now", func(w http.ResponseWriter, r *http.Request) {
+		if websocket.IsWebSocketUpgrade(r) {
+			nowRoom.serve(w, r, func([]byte) []byte { return nowJSON(hub, radio, true) })
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Access-Control-Allow-Origin", "*")
@@ -1000,8 +1079,20 @@ func main() {
 	})
 	mux.HandleFunc("/track/", radio.handleTrack)
 	mux.HandleFunc("/add", dl.handleAdd)
-	mux.HandleFunc("/jobs", dl.handleJobs)
-	mux.HandleFunc("/tracks", radio.handleTracks)
+	mux.HandleFunc("/jobs", func(w http.ResponseWriter, r *http.Request) {
+		if websocket.IsWebSocketUpgrade(r) {
+			jobsRoom.serve(w, r, func([]byte) []byte { return jobsJSON(dl) })
+			return
+		}
+		dl.handleJobs(w, r)
+	})
+	mux.HandleFunc("/tracks", func(w http.ResponseWriter, r *http.Request) {
+		if websocket.IsWebSocketUpgrade(r) {
+			tracksRoom.serve(w, r, func([]byte) []byte { return tracksJSON(radio) })
+			return
+		}
+		radio.handleTracks(w, r)
+	})
 	mux.HandleFunc("/tracks/", radio.handleTrackItem)
 	mux.HandleFunc("/api/login", auth.handleLogin)
 	mux.HandleFunc("/api/logout", auth.handleLogout)
@@ -1031,7 +1122,11 @@ func main() {
 	mux.HandleFunc("/api/radio/next", func(w http.ResponseWriter, r *http.Request) { radio.handleJump(w, r, jumpNext) })
 	mux.HandleFunc("/api/radio/prev", func(w http.ResponseWriter, r *http.Request) { radio.handleJump(w, r, jumpPrev) })
 	mux.HandleFunc("/api/radio/play", func(w http.ResponseWriter, r *http.Request) { radio.handleJump(w, r, jumpTrack) })
-	mux.HandleFunc("/disk", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("/disk", func(w http.ResponseWriter, r *http.Request) {
+		if websocket.IsWebSocketUpgrade(r) {
+			diskRoom.serve(w, r, func([]byte) []byte { return diskJSON(radio) })
+			return
+		}
 		d, err := diskUsage(radio.dir)
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "không đọc được dung lượng ổ đĩa"})

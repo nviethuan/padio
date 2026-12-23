@@ -145,13 +145,41 @@ function setTitle(t){
 }
 window.addEventListener('resize',()=>{ const t=titleCur; titleCur='\u0000'; setTitle(t); });
 
-// ---- Đo độ trễ mạng (kiểu NTP đơn giản) ----
-async function ping(){
-  const t0=performance.now();
-  const r=await (await fetch('/now?_='+Date.now(),{cache:'no-store'})).json();
-  const t1=performance.now();
-  const rtt=t1-t0;
-  return {r,rtt,t1,base:r.pos+rtt/2000};
+// ---- WebSocket /now: server đẩy trạng thái khi đổi; client gửi 'ping' để đo độ trễ ----
+let nowWS=null, nowWaiters=[];
+function wsURL(p){ return (location.protocol==='https:'?'wss://':'ws://')+location.host+p; }
+function failWaiters(){
+  while(nowWaiters.length){ const w=nowWaiters.shift(); clearTimeout(w.timer); w.reject(new Error('ws closed')); }
+}
+function connectNow(){
+  const ws=new WebSocket(wsURL('/now'));
+  nowWS=ws;
+  ws.onmessage=e=>{
+    let r; try{ r=JSON.parse(e.data); }catch(err){ return; }
+    const t1=performance.now();
+    if(r.pong){
+      const w=nowWaiters.shift();
+      if(w){ clearTimeout(w.timer); w.resolve({r,rtt:t1-w.t0,t1,base:r.pos+(t1-w.t0)/2000}); }
+      return;
+    }
+    // Bản tin server tự đẩy khi bài đang phát / số người nghe / trạng thái radio đổi.
+    handleNow(r,0,t1,false);
+  };
+  ws.onclose=()=>{ if(nowWS===ws){ nowWS=null; failWaiters(); setTimeout(connectNow,1000); } };
+  ws.onerror=()=>{ try{ ws.close(); }catch(err){} };
+}
+// Đo độ trễ mạng (kiểu NTP đơn giản): gửi 'ping', chờ bản tin trả lời.
+function ping(){
+  return new Promise((resolve,reject)=>{
+    if(!nowWS||nowWS.readyState!==1){ reject(new Error('ws chưa nối')); return; }
+    const w={t0:performance.now(),resolve,reject,timer:0};
+    w.timer=setTimeout(()=>{
+      const i=nowWaiters.indexOf(w);
+      if(i>=0){ nowWaiters.splice(i,1); reject(new Error('timeout')); }
+    },4000);
+    nowWaiters.push(w);
+    try{ nowWS.send('ping'); }catch(err){ failWaiters(); }
+  });
 }
 function best(){ return samples.reduce((m,s)=>s.rtt<m.rtt?s:m,samples[0]); }
 function livePos(now){ const s=best(); return s.base+(now-s.t1)/1000+offset/1000; }
@@ -247,29 +275,31 @@ setInterval(()=>{
   updatePosState();
 },1000);
 
-// ---- Cập nhật tên bài + trạng thái radio mỗi 1.5s ----
-async function poll(){
-  try{
-    const p=await ping(), r=p.r;
-    if(r.track&&r.dur>0) liveBase={pos:r.pos+p.rtt/2000,t1:performance.now(),dur:r.dur};
-    else liveBase=null;
-    const t=r.track?r.track.replace(/\.mp3$/i,''):(r.running===false?'Radio đang dừng':'(chưa có bài)');
-    setTitle(t);
-    const nt=r.track||'';
-    if(nt!==nowTrack){ nowTrack=nt; markNow(true); }
-    $('meta').textContent=r.listeners+' người đang nghe';
-    const run=r.running!==false;
-    if(run!==radioRunning){ radioRunning=run; uiRadio(); }
-    if(t!==titleShown){
-      titleShown=t;
-      if('mediaSession' in navigator) navigator.mediaSession.metadata=new MediaMetadata({title:t,artist:'MP3 Radio'});
-    }
-    if(playing&&mode==='sync'&&cur){
-      if(r.track===cur.name){ samples.push(p); if(samples.length>6) samples.shift(); }
+// ---- Cập nhật tên bài + trạng thái radio từ bản tin /now ----
+function handleNow(r,rtt,t1,sample){
+  if(r.track&&r.dur>0) liveBase={pos:r.pos+rtt/2000,t1,dur:r.dur};
+  else liveBase=null;
+  const t=r.track?r.track.replace(/\.mp3$/i,''):(r.running===false?'Radio đang dừng':'(chưa có bài)');
+  setTitle(t);
+  const nt=r.track||'';
+  if(nt!==nowTrack){ nowTrack=nt; markNow(true); }
+  $('meta').textContent=r.listeners+' người đang nghe';
+  const run=r.running!==false;
+  if(run!==radioRunning){ radioRunning=run; uiRadio(); }
+  if(t!==titleShown){
+    titleShown=t;
+    if('mediaSession' in navigator) navigator.mediaSession.metadata=new MediaMetadata({title:t,artist:'MP3 Radio'});
+  }
+  if(playing&&mode==='sync'&&cur){
+    if(sample){
+      if(r.track===cur.name){ samples.push({r,rtt,t1,base:r.pos+rtt/2000}); if(samples.length>6) samples.shift(); }
       else if(r.pos>0.6) load();
-    }
-    if(playing) updatePosState();
-  }catch(e){}
+    } else if(r.track!==cur.name&&r.pos>0.6) load();
+  }
+  if(playing) updatePosState();
+}
+async function poll(){
+  try{ const p=await ping(); handleNow(p.r,p.rtt,p.t1,true); }catch(e){}
 }
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden) return;
@@ -331,15 +361,24 @@ $('radb').onclick=async()=>{
 
 // ---- Gửi link YouTube: server tải audio rồi chèn vào hàng đợi phát ----
 const JOB={queued:'đang chờ',downloading:'đang tải',done:'đã xong',error:'lỗi'};
-async function pollJobs(){
-  try{
-    const js=await (await fetch('/jobs?_='+Date.now(),{cache:'no-store'})).json();
-    if(!js||!js.length){ $('jobs').textContent=''; return; }
-    const j=js[0];
-    let st=JOB[j.status]||j.status;
-    if(j.status==='downloading') st+=' '+Math.round(j.progress||0)+'%';
-    $('jobs').textContent=(j.title||j.url)+' — '+st+(j.error?' ('+j.error+')':'');
-  }catch(e){}
+let jobsWS=null;
+function renderJobs(js){
+  if(!js||!js.length){ $('jobs').textContent=''; return; }
+  const j=js[0];
+  let st=JOB[j.status]||j.status;
+  if(j.status==='downloading') st+=' '+Math.round(j.progress||0)+'%';
+  $('jobs').textContent=(j.title||j.url)+' — '+st+(j.error?' ('+j.error+')':'');
+}
+// WebSocket /jobs: server đẩy danh sách job khi có thay đổi.
+function connectJobs(){
+  const ws=new WebSocket(wsURL('/jobs'));
+  jobsWS=ws;
+  ws.onmessage=e=>{ let js; try{ js=JSON.parse(e.data); }catch(err){ return; } renderJobs(js); };
+  ws.onclose=()=>{ if(jobsWS===ws){ jobsWS=null; setTimeout(connectJobs,1000); } };
+  ws.onerror=()=>{ try{ ws.close(); }catch(err){} };
+}
+function pollJobs(){
+  if(jobsWS&&jobsWS.readyState===1){ try{ jobsWS.send('ping'); }catch(e){} }
 }
 $('add').onsubmit=async e=>{
   e.preventDefault();
@@ -366,8 +405,6 @@ $('up').onsubmit=async e=>{
     $('file').value=''; setState('Đã tải lên: '+j.name); pollTracks();
   }catch(err){ setState('Không gửi được file'); }
 };
-setInterval(pollJobs,3000);
-
 // ---- Danh sách bài hát ----
 function renderTracks(){
   const list=$('tlist');
@@ -448,36 +485,49 @@ function markNow(scroll){
     list.scrollTo({top:top-(list.clientHeight-hit.offsetHeight)/2,behavior:'smooth'});
   }
 }
-async function pollTracks(){
-  try{
-    const ts=await (await fetch('/tracks?_='+Date.now(),{cache:'no-store'})).json()||[];
-    const key=ts.join('\n');
-    const changed=key!==tracksShown.join('\n');
-    if(changed){
-      tracksShown=ts;
-      $('thead').textContent='Bài đang có ('+ts.length+')';
-      renderTracks();
-    }
-    markNow(changed);
-  }catch(e){}
+// ---- WebSocket /tracks: server đẩy danh sách bài khi có thay đổi ----
+let tracksWS=null;
+function applyTracks(ts){
+  ts=Array.isArray(ts)?ts:[];
+  const key=ts.join('\n');
+  const changed=key!==tracksShown.join('\n');
+  if(changed){
+    tracksShown=ts;
+    $('thead').textContent='Bài đang có ('+ts.length+')';
+    renderTracks();
+  }
+  markNow(changed);
 }
-setInterval(pollTracks,3000);
-// ---- Tình trạng dung lượng ổ đĩa của server ----
+function connectTracks(){
+  const ws=new WebSocket(wsURL('/tracks'));
+  tracksWS=ws;
+  ws.onmessage=e=>{ let ts; try{ ts=JSON.parse(e.data); }catch(err){ return; } applyTracks(ts); };
+  ws.onclose=()=>{ if(tracksWS===ws){ tracksWS=null; setTimeout(connectTracks,1000); } };
+  ws.onerror=()=>{ try{ ws.close(); }catch(err){} };
+}
+function pollTracks(){
+  if(tracksWS&&tracksWS.readyState===1){ try{ tracksWS.send('ping'); }catch(e){} }
+}
+// ---- WebSocket /disk: server đẩy tình trạng dung lượng ổ đĩa ----
+let diskWS=null;
 function fmtSize(b){ const g=b/1073741824; return (g>=10?g.toFixed(1):g.toFixed(2))+' GB'; }
-async function pollDisk(){
-  try{
-    const d=await (await fetch('/disk?_='+Date.now(),{cache:'no-store'})).json();
-    const el=$('disk');
-    if(!d||!d.total){ el.textContent=''; return; }
-    // minfree = 0 nghĩa là server tắt chặn, trang cũng không cảnh báo.
-    const low=d.minfree>0&&d.free<d.minfree;
-    el.textContent='Ổ đĩa: trống '+fmtSize(d.free)+' / '+fmtSize(d.total)+' ('+Math.round(d.pct)+'% đã dùng)'
-      +(low?' — sắp hết chỗ, tạm ngừng nhận bài mới':'');
-    el.classList.toggle('low',low);
-    document.querySelectorAll('#add button,#up button').forEach(b=>{ b.disabled=low; b.title=low?'Ổ đĩa sắp đầy':''; });
-  }catch(e){}
+function renderDisk(d){
+  const el=$('disk');
+  if(!d||!d.total){ el.textContent=''; return; }
+  // minfree = 0 nghĩa là server tắt chặn, trang cũng không cảnh báo.
+  const low=d.minfree>0&&d.free<d.minfree;
+  el.textContent='Ổ đĩa: trống '+fmtSize(d.free)+' / '+fmtSize(d.total)+' ('+Math.round(d.pct)+'% đã dùng)'
+    +(low?' — sắp hết chỗ, tạm ngừng nhận bài mới':'');
+  el.classList.toggle('low',low);
+  document.querySelectorAll('#add button,#up button').forEach(b=>{ b.disabled=low; b.title=low?'Ổ đĩa sắp đầy':''; });
 }
-setInterval(pollDisk,10000); pollDisk();
+function connectDisk(){
+  const ws=new WebSocket(wsURL('/disk'));
+  diskWS=ws;
+  ws.onmessage=e=>{ let d; try{ d=JSON.parse(e.data); }catch(err){ return; } renderDisk(d); };
+  ws.onclose=()=>{ if(diskWS===ws){ diskWS=null; setTimeout(connectDisk,1000); } };
+  ws.onerror=()=>{ try{ ws.close(); }catch(err){} };
+}
 // ---- Màn hình khoá: trạng thái phát + vị trí bài ----
 function setPlayback(state){
   if(!('mediaSession' in navigator)) return;
@@ -518,5 +568,5 @@ function setupMedia(){
 }
 setupMedia();
 setTitle('MP3 Radio');
-ui(); poll(); pollTracks(); setInterval(poll,1500); checkMe();
+ui(); connectNow(); connectJobs(); connectTracks(); connectDisk(); poll(); setInterval(poll,1500); checkMe();
 </script></body></html>

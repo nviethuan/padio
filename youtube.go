@@ -44,6 +44,8 @@ type Downloader struct {
 	radio   *Radio
 	minFree uint64 // dung lượng trống tối thiểu (byte) để nhận tải mới; 0 = không chặn
 
+	onChange func() // gọi khi danh sách job có thể đã đổi
+
 	in     chan *Job
 	mu     sync.Mutex
 	jobs   []*Job
@@ -52,6 +54,15 @@ type Downloader struct {
 
 func NewDownloader(bin, dir string, maxMin int, token string, radio *Radio, auth *Auth, minFree uint64) *Downloader {
 	return &Downloader{bin: bin, dir: dir, maxMin: maxMin, token: token, auth: auth, radio: radio, minFree: minFree, in: make(chan *Job, 20)}
+}
+
+// SetOnChange đặt hàm được gọi khi danh sách job có thể đã đổi.
+func (d *Downloader) SetOnChange(f func()) { d.onChange = f }
+
+func (d *Downloader) changed() {
+	if d.onChange != nil {
+		d.onChange()
+	}
 }
 
 func (d *Downloader) Available() bool {
@@ -84,11 +95,11 @@ func (d *Downloader) Add(raw string) (Job, error) {
 		return Job{}, errDiskFull
 	}
 	d.mu.Lock()
-	defer d.mu.Unlock()
 	j := &Job{ID: d.nextID + 1, URL: u, Status: "queued"}
 	select {
 	case d.in <- j:
 	default:
+		d.mu.Unlock()
 		return Job{}, errors.New("hàng đợi tải đang đầy, thử lại sau")
 	}
 	d.nextID++
@@ -96,7 +107,10 @@ func (d *Downloader) Add(raw string) (Job, error) {
 	if len(d.jobs) > 20 {
 		d.jobs = d.jobs[len(d.jobs)-20:]
 	}
-	return *j, nil
+	out := *j
+	d.mu.Unlock()
+	d.changed()
+	return out, nil
 }
 
 func (d *Downloader) list() []Job {
@@ -126,19 +140,23 @@ func (d *Downloader) Run(ctx context.Context) {
 			if !d.radio.hasSpaceFor(0) {
 				log.Printf("không tải %s: ổ đĩa sắp đầy", j.URL)
 				d.update(j, func(j *Job) { j.Status, j.Error = "error", errDiskFull.Error() })
+				d.changed()
 				continue
 			}
 			d.update(j, func(j *Job) { j.Status, j.Progress = "downloading", 0 })
+			d.changed()
 			path, err := d.fetch(ctx, j)
 			if err != nil {
 				log.Printf("tải lỗi %s: %v", j.URL, err)
 				msg := err.Error()
 				d.update(j, func(j *Job) { j.Status, j.Error = "error", msg })
+				d.changed()
 				d.cleanIncoming()
 				continue
 			}
 			title := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
 			d.update(j, func(j *Job) { j.Status, j.Title = "done", title })
+			d.changed()
 			log.Printf("đã tải: %s", filepath.Base(path))
 			if err := d.radio.Enqueue(path); err != nil {
 				log.Printf("không xếp hàng được %s: %v", filepath.Base(path), err)
@@ -219,6 +237,7 @@ func (d *Downloader) fetch(ctx context.Context, j *Job) (string, error) {
 		if rest, ok := strings.CutPrefix(line, "PROG "); ok {
 			if p, err := parsePercent(rest); err == nil {
 				d.update(j, func(j *Job) { j.Progress = p })
+				d.changed()
 			}
 			continue
 		}
@@ -245,6 +264,7 @@ func (d *Downloader) fetch(ctx context.Context, j *Job) (string, error) {
 	if err := os.Rename(path, dest); err != nil {
 		return "", err
 	}
+	d.radio.tracksChanged()
 	return dest, nil
 }
 
