@@ -805,13 +805,11 @@ func (r *Radio) handleUpload(w http.ResponseWriter, req *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "không phải file MP3"})
 		return
 	}
-	inc := filepath.Join(r.dir, incomingDir)
-	if err := os.MkdirAll(inc, 0o755); err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "không tạo được folder tạm"})
-		return
-	}
-	tf, err := os.CreateTemp(inc, "upload-*.mp3")
+	// Ghi file tạm ngay trong folder nhạc (tên bắt đầu bằng "." và đuôi .tmp nên không bị
+	// liệt kê là bài), rồi rename sang tên thật. Cùng folder nên rename là nguyên tử.
+	tf, err := os.CreateTemp(r.dir, ".upload-*.tmp")
 	if err != nil {
+		log.Printf("upload %s: không tạo được file tạm: %v", name, err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "không tạo được file tạm"})
 		return
 	}
@@ -828,6 +826,7 @@ func (r *Radio) handleUpload(w http.ResponseWriter, req *http.Request) {
 	}
 	if werr != nil {
 		os.Remove(tmp)
+		log.Printf("upload %s: không lưu được file: %v", name, werr)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "không lưu được file"})
 		return
 	}
