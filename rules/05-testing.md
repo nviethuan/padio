@@ -16,6 +16,7 @@
 | `*/app` | Use case với port giả | `auth/app/service_test.go` (fake `SessionStore`) |
 | `*/infra` | Adapter với I/O tạm nếu cần | chưa có; thêm khi sửa filestore/ytdlp |
 | `server` | Smoke HTTP + WebSocket qua `httptest.NewServer` | `apps/api/internal/server/server_test.go` |
+| `server` | Integration test luồng đầy đủ HTTP + WS + file thật + script `yt-dlp` giả | `apps/api/internal/server/integration_test.go` |
 
 ## Smoke test (`internal/server/server_test.go`)
 
@@ -37,12 +38,29 @@ Smoke test hiện không kiểm tra logout, upload thiếu file, CORS, hay tải
 Khi thêm endpoint/bản tin WS: thêm assertion vào smoke test (hoặc test mới cùng file) và cập nhật
 `rules/03-api-contract.md`.
 
+## Integration test (`internal/server/integration_test.go`)
+
+Dùng `server.New` với thư mục tạm, kiểm tra các luồng nối nhiều tầng:
+
+- Auth: login sai/đúng, cookie, logout xoá phiên (cookie cũ bị 401), các route bảo vệ trả 401,
+  server chưa cấu hình USN/PASS trả 503.
+- CORS: header khi đúng origin, preflight 204, sai origin không có header, `/status` luôn `*`.
+- Radio + stream + WS: player tự phát, stream trả frame MP3 thật, stop đóng stream và WS báo
+  `running:false`, start phát lại, next/prev/play, ping/pong.
+- Library + WS: upload/rename/delete cập nhật file thật và đẩy bản tin `/ws/library`.
+- Download: script `yt-dlp` + `ffmpeg` giả trong `PATH` (không gọi mạng); thêm job bằng
+  `X-Token`, WS `/jobs` báo `done`, file vào folder nhạc, `/tracks` + `/ws/library` thấy file,
+  link sai trả 400.
+- Kiểm tra lỗi: upload thiếu file/sai định dạng/sai tên, thiếu `yt-dlp` 503, JSON hỏng 400,
+  endpoint/file không tồn tại 404, ổ đĩa dưới mức trống tối thiểu 507.
+
 ## Chạy
 
 ```bash
 make test                          # toàn bộ Go
 go test ./apps/api/internal/radio/domain -v
 go test ./apps/api/internal/server -run TestSmokeHTTPAndWS -v
+go test ./apps/api/internal/server -run TestIntegration -v
 cd apps/web && npm run typecheck && npm run build   # kiểm tra frontend
 ```
 
