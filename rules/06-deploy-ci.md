@@ -10,6 +10,13 @@
 Làm tự động bằng `make build` (local) hoặc workflow (CI). Không được build Go trước khi copy
 frontend nếu muốn binary có UI mới; nếu chỉ sửa Go, `make build-api` đủ.
 
+## CI test: `.github/workflows/test.yml`
+
+- Trigger: `pull_request` vào `main` (mở hoặc cập nhật PR).
+- Bước: checkout → setup-go (theo `go.mod`, cache) → `go test ./...`.
+- Không build frontend, không deploy; chỉ chạy unit test Go (gồm domain, HTTP, WebSocket).
+- Deploy workflow ở dưới chỉ chạy khi push lên `main` hoặc chạy tay.
+
 ## CI: `.github/workflows/deploy.yml`
 
 - Trigger: push lên `main` hoặc `Run workflow`.
