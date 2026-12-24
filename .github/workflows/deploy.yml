@@ -30,10 +30,21 @@ jobs:
       - name: Test Go
         run: go test ./...
 
+      - name: Install frontend dependencies
+        working-directory: apps/web
+        run: npm ci
+
+      - name: Test frontend
+        working-directory: apps/web
+        run: npm test
+
+      - name: Typecheck frontend
+        working-directory: apps/web
+        run: npm run typecheck
+
       - name: Build frontend (Next.js static export)
+        working-directory: apps/web
         run: |
-          cd apps/web
-          npm ci
           npm run build
           rm -rf ../api/internal/web/dist
           mkdir -p ../api/internal/web/dist

@@ -53,6 +53,7 @@ tự sinh `apps/web/AGENTS.md`; rules của repo nằm ở gốc.
 
 ## Kiểm tra
 
-- Trước khi xong: `cd apps/web && npm run typecheck && npm run build`.
+- Trước khi xong: `make test` (hoặc `cd apps/web && npm test`) và
+  `cd apps/web && npm run typecheck && npm run build`.
 - Chạy dev: `make dev-api` + `make dev-web`, mở `http://localhost:3000/`.
 - Không thêm thư viện UI/state nặng khi React state + CSS hiện tại đủ dùng.

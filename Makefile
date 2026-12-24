@@ -31,6 +31,7 @@ build: build-web build-api
 
 test:
 	go test ./...
+	cd $(WEB_DIR) && npm test
 
 fmt:
 	gofmt -w apps

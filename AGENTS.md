@@ -16,7 +16,7 @@
 ```bash
 make dev-api      # Go :8080, CORS cho http://localhost:3000
 make dev-web      # Next dev :3000
-make test         # go test ./... (domain + smoke HTTP/WS)
+make test         # go test ./... + npm test trong apps/web
 make build        # build-web (npm ci + next build + copy dist) rồi build-api -> bin/mp3radio
 make build-web    # chỉ frontend -> apps/api/internal/web/dist
 make fmt          # gofmt -w apps
@@ -54,7 +54,7 @@ Mục lục đầy đủ và cách tái dùng bộ rules: [rules/00-index.md](ru
 ## Checklist hoàn thành
 
 - [ ] Code đúng tầng/context theo rules kiến trúc.
-- [ ] API/WS thay đổi thì cập nhật rule + frontend client + smoke test.
+- [ ] API/WS thay đổi thì cập nhật rule + frontend client + smoke/integration test + test frontend.
 - [ ] `make test` xanh.
 - [ ] Sửa frontend thì `npm run typecheck` và `npm run build` xanh.
 - [ ] Sửa deploy thì đường dẫn build và `deploy/mp3radio.service` vẫn khớp cờ dòng lệnh.

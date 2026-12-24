@@ -74,7 +74,7 @@ Go bật CORS cho đúng origin trong `-cors` và `localhost` cùng site.
 ## Kiểm tra
 
 ```bash
-make test        # unit test domain + smoke test HTTP/WebSocket
+make test        # go test ./... + npm test (frontend trong apps/web)
 make build       # build-web + build-api
 ```
 
