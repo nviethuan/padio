@@ -4,8 +4,8 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/nviethuan/realnet/apps/api/internal/auth/app"
-	"github.com/nviethuan/realnet/apps/api/internal/platform/httpx"
+	"github.com/nviethuan/padio/apps/api/internal/auth/app"
+	"github.com/nviethuan/padio/apps/api/internal/platform/httpx"
 )
 
 // SessionCookie là tên cookie giữ token phiên đăng nhập.

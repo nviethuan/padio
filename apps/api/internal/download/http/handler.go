@@ -5,9 +5,9 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/nviethuan/realnet/apps/api/internal/disk"
-	"github.com/nviethuan/realnet/apps/api/internal/download/app"
-	"github.com/nviethuan/realnet/apps/api/internal/platform/httpx"
+	"github.com/nviethuan/padio/apps/api/internal/disk"
+	"github.com/nviethuan/padio/apps/api/internal/download/app"
+	"github.com/nviethuan/padio/apps/api/internal/platform/httpx"
 )
 
 // Auth kiểm tra phiên đăng nhập.

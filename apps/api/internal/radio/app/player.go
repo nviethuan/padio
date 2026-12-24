@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/nviethuan/realnet/apps/api/internal/radio/domain"
-	"github.com/nviethuan/realnet/apps/api/internal/radio/port"
+	"github.com/nviethuan/padio/apps/api/internal/radio/domain"
+	"github.com/nviethuan/padio/apps/api/internal/radio/port"
 )
 
 const (

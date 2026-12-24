@@ -4,7 +4,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/nviethuan/realnet/apps/api/internal/radio/port"
+	"github.com/nviethuan/padio/apps/api/internal/radio/port"
 )
 
 const clientBuf = 40 // ~4s đệm mỗi client; đầy thì bỏ chunk cũ nhất để luôn bám sát live

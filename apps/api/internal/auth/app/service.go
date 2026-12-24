@@ -4,7 +4,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/nviethuan/realnet/apps/api/internal/auth/domain"
+	"github.com/nviethuan/padio/apps/api/internal/auth/domain"
 )
 
 var (

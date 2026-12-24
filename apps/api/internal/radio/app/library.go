@@ -7,9 +7,9 @@ import (
 	"io"
 	"path/filepath"
 
-	"github.com/nviethuan/realnet/apps/api/internal/disk"
-	"github.com/nviethuan/realnet/apps/api/internal/radio/domain"
-	"github.com/nviethuan/realnet/apps/api/internal/radio/port"
+	"github.com/nviethuan/padio/apps/api/internal/disk"
+	"github.com/nviethuan/padio/apps/api/internal/radio/domain"
+	"github.com/nviethuan/padio/apps/api/internal/radio/port"
 )
 
 // ErrNotMP3 xảy ra khi file tải lên không phải MP3.

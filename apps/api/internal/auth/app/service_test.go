@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nviethuan/realnet/apps/api/internal/auth/domain"
+	"github.com/nviethuan/padio/apps/api/internal/auth/domain"
 )
 
 type fakeStore struct {

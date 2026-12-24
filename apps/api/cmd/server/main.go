@@ -11,8 +11,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/nviethuan/realnet/apps/api/internal/platform/config"
-	"github.com/nviethuan/realnet/apps/api/internal/server"
+	"github.com/nviethuan/padio/apps/api/internal/platform/config"
+	"github.com/nviethuan/padio/apps/api/internal/server"
 )
 
 func main() {

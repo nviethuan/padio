@@ -6,11 +6,11 @@ import (
 	"log"
 	"net/http"
 
-	"github.com/nviethuan/realnet/apps/api/internal/disk"
-	"github.com/nviethuan/realnet/apps/api/internal/platform/httpx"
-	"github.com/nviethuan/realnet/apps/api/internal/radio/app"
-	"github.com/nviethuan/realnet/apps/api/internal/radio/domain"
-	"github.com/nviethuan/realnet/apps/api/internal/radio/port"
+	"github.com/nviethuan/padio/apps/api/internal/disk"
+	"github.com/nviethuan/padio/apps/api/internal/platform/httpx"
+	"github.com/nviethuan/padio/apps/api/internal/radio/app"
+	"github.com/nviethuan/padio/apps/api/internal/radio/domain"
+	"github.com/nviethuan/padio/apps/api/internal/radio/port"
 )
 
 // Auth kiểm tra quyền đăng nhập cho các route cần bảo vệ.

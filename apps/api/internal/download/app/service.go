@@ -8,8 +8,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/nviethuan/realnet/apps/api/internal/disk"
-	"github.com/nviethuan/realnet/apps/api/internal/download/domain"
+	"github.com/nviethuan/padio/apps/api/internal/disk"
+	"github.com/nviethuan/padio/apps/api/internal/download/domain"
 )
 
 // ErrQueueFull xảy ra khi hàng đợi tải đã đầy.

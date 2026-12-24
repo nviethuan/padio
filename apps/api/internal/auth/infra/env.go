@@ -5,7 +5,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/nviethuan/realnet/apps/api/internal/auth/domain"
+	"github.com/nviethuan/padio/apps/api/internal/auth/domain"
 )
 
 // CredentialsFromEnv đọc USN và PASS từ file .env; nếu thiếu thì lấy từ biến môi trường.

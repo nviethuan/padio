@@ -1,4 +1,4 @@
-module github.com/nviethuan/realnet
+module github.com/nviethuan/padio
 
 go 1.25.4
 

@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
-	"github.com/nviethuan/realnet/apps/api/internal/platform/config"
+	"github.com/nviethuan/padio/apps/api/internal/platform/config"
 )
 
 // testMP3 tạo n frame MPEG1 Layer III 128 kbps, 44100 Hz, stereo.

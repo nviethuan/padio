@@ -4,7 +4,7 @@ import (
 	"io"
 	"time"
 
-	"github.com/nviethuan/realnet/apps/api/internal/disk"
+	"github.com/nviethuan/padio/apps/api/internal/disk"
 )
 
 // Chunk là một đoạn audio đã gom (~100ms) kèm thời lượng.
