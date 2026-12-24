@@ -1,7 +1,20 @@
 .env
-
 music/*.mp3
-
+music/.incoming/
 .DS_Store
-
 .freebuff
+
+# Go
+/bin/
+*.test
+coverage.out
+
+# Node / Next.js
+node_modules/
+apps/web/.next/
+apps/web/out/
+apps/web/tsconfig.tsbuildinfo
+
+# Frontend build được nhúng vào Go (giữ .gitkeep)
+apps/api/internal/web/dist/*
+!apps/api/internal/web/dist/.gitkeep

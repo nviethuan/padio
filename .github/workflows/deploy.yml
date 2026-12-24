@@ -21,6 +21,25 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Test Go
+        run: go test ./...
+
+      - name: Build frontend (Next.js static export)
+        run: |
+          cd apps/web
+          npm ci
+          npm run build
+          rm -rf ../api/internal/web/dist
+          mkdir -p ../api/internal/web/dist
+          cp -R out/. ../api/internal/web/dist/
+          touch ../api/internal/web/dist/.gitkeep
+
       - name: Setup SSH
         env:
           EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
@@ -59,12 +78,13 @@ jobs:
           echo "arch=$arch" >> "$GITHUB_OUTPUT"
 
       # Build binary Linux tĩnh (CGO tắt) cho đúng kiến trúc của EC2.
+      # Frontend đã được nhúng vào binary ở bước trên.
       - name: Build
         env:
           GOARCH: ${{ steps.arch.outputs.arch }}
         run: |
           mkdir -p dist
-          CGO_ENABLED=0 GOOS=linux GOARCH="$GOARCH" go build -trimpath -o dist/mp3radio .
+          CGO_ENABLED=0 GOOS=linux GOARCH="$GOARCH" go build -trimpath -o dist/mp3radio ./apps/api/cmd/server
 
       - name: Copy files to EC2
         env:
