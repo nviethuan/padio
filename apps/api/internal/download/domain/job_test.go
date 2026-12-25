@@ -50,6 +50,7 @@ func TestParsePercent(t *testing.T) {
 
 func TestFormatDuration(t *testing.T) {
 	cases := map[int]string{
+		-5:   "0 giây",
 		0:    "0 giây",
 		59:   "59 giây",
 		61:   "1 phút 01 giây",

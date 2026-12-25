@@ -361,8 +361,8 @@ export function useRadio() {
       const res = stopping ? await api.radioStop() : await api.radioStart();
       setStatus((s) => ({ ...s, running: res.running }));
       if (!res.running) {
-        setMessage('Radio đã dừng');
         engineRef.current?.stop();
+        setMessage('Radio đã dừng');
       }
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {

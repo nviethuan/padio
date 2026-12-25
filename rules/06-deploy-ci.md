@@ -10,11 +10,22 @@
 Làm tự động bằng `make build` (local) hoặc workflow (CI). Không được build Go trước khi copy
 frontend nếu muốn binary có UI mới; nếu chỉ sửa Go, `make build-api` đủ.
 
+## CI test: `.github/workflows/test.yml`
+
+- Trigger: `pull_request` vào `main` (mở hoặc cập nhật PR).
+- Job `test` (Go): checkout → setup-go (theo `go.mod`, cache) → `go test ./...`.
+- Job `web` (FE): checkout → setup-node 22 (cache npm theo `apps/web/package-lock.json`) →
+  `npm ci` → `npm test` (Vitest + jsdom trong `apps/web/tests`) → `npm run typecheck` →
+  `npm run build` (kiểm tra static export, không copy vào Go).
+- Không deploy.
+- Deploy workflow ở dưới chỉ chạy khi push lên `main` hoặc chạy tay.
+
 ## CI: `.github/workflows/deploy.yml`
 
 - Trigger: push lên `main` hoặc `Run workflow`.
 - Bước: checkout → setup-go (theo `go.mod`) → setup-node 22 (cache npm theo `apps/web/package-lock.json`)
-  → `go test ./...` → build frontend + copy dist → SSH setup → chọn kiến trúc (`EC2_ARCH` hoặc
+  → `go test ./...` → `npm ci` → `npm test` → `npm run typecheck` → `npm run build` + copy dist
+  → SSH setup → chọn kiến trúc (`EC2_ARCH` hoặc
   `uname -m`) → build Go `CGO_ENABLED=0 GOOS=linux GOARCH=... ./apps/api/cmd/server` →
   `scp` binary + `deploy/mp3radio.service` → cài và restart trên EC2 → `curl /healthz`.
 - Secrets: `EC2_HOST`, `EC2_USER`, `EC2_SSH_KEY`. Variable tuỳ chọn: `EC2_ARCH` (`amd64`/`arm64`).

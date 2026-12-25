@@ -82,8 +82,9 @@ Khi thêm/đổi/xoá endpoint, field JSON, mã lỗi hoặc bản tin WS, làm 
 1. Cập nhật backend (`radio/http`, `download/http`, `auth/http`, hoặc `server` cho WS).
 2. Cập nhật `apps/web/lib/api.ts` (và `lib/types.ts`, `hooks/useRadio.ts` nếu cần).
 3. Cập nhật bảng trong rule này.
-4. Thêm/sửa smoke test trong `apps/api/internal/server/server_test.go`.
-5. Chạy `make test`, `npm run typecheck`, `npm run build`.
+4. Thêm/sửa smoke test trong `server_test.go`, integration test trong `integration_test.go`,
+   và test frontend (`apps/web/tests`) nếu đổi phía client.
+5. Chạy `make test` và `cd apps/web && npm run typecheck && npm run build`.
 
 Không giữ đường dẫn cũ song song trừ khi có client bên ngoài cần; nếu cần chuyển tiếp thì ghi
 rõ trong rule này và đặt thời hạn xoá.

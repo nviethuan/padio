@@ -81,5 +81,5 @@ Ví dụ sai: `radio/app` import `radio/infra`; `radio/domain` đọc file bằn
 3. Thêm method vào `app`, khai báo port nếu cần I/O.
 4. Cài port trong `infra`, map lỗi sang lỗi domain/app đã định nghĩa.
 5. Thêm handler trong `http`, khai báo route theo `rules/03-api-contract.md`.
-6. Nối trong `server.New`; thêm test domain + smoke test HTTP/WS.
+6. Nối trong `server.New`; thêm test domain + smoke/integration test HTTP/WS.
 7. Cập nhật rules nếu hợp đồng hoặc kiến trúc đổi.
