@@ -24,20 +24,18 @@ tự sinh `apps/web/AGENTS.md`; rules của repo nằm ở gốc.
 - `401` từ API hành động (trừ `/auth/login`) mở modal đăng nhập; lỗi khác hiện ở `#state`.
 - WebSocket phải có cleanup: `socket.stop()` trong hàm cleanup của `useEffect`, từ chối mọi ping
   đang chờ khi đóng/unmount. Chống StrictMode gọi effect 2 lần.
-- Khi server đổi trạng thái, cập nhật state từ bản tin đẩy; `ping` định kỳ 1.5 giây để đo RTT
-  và đồng bộ vị trí bài.
+- Khi server đổi trạng thái, cập nhật state từ bản tin đẩy.
 
 ## Audio (phần nhạy cảm)
 
-- Giữ nguyên thuật toán trong `lib/audio-engine.ts`: đo 3 mẫu ping, chọn RTT nhỏ nhất, phát file
-  gốc tại vị trí live + `seekCost`, lệch >200ms thì seek, 25–200ms thì `playbackRate` 0.97/1.03,
-  lưu `mode`/`offset` vào localStorage (`mode`, `offset`), màn hình khoá cập nhật vị trí.
+- `lib/audio-engine.ts` luôn phát `/api/v1/stream` liên tục từ cú chạm Play đầu tiên. Không thay
+  `src` khi màn hình khóa hoặc khi đổi bài: server nối các frame MP3 trong cùng stream để Safari iOS
+  giữ audio output. Chấp nhận độ trễ nghe khác nhau giữa client.
 - **Mở khoá iOS:** `engine.start()` phải gọi `unlock()` (phát WAV im lặng) đồng bộ ngay trong
   `onClick`, trước mọi `await`. Không chuyển sang async trước khi gọi `play()`.
-- Engine tách khỏi React; component/hook chỉ gọi method (`start`, `stop`, `setMode`, `nudge`,
-  `handleStatus`, `afterJump`, `handleVisibilityChange`, `destroy`).
+- Engine tách khỏi React; component/hook chỉ gọi method (`start`, `stop`, `destroy`).
 - Đổi hành vi audio phải thử trên iPhone/Safari thật (mở khoá, khoá màn hình, chuyển tab,
-  chuyển chế độ sync/live). Nếu chưa thử được, nói rõ trong câu trả lời.
+  chuyển bài). Nếu chưa thử được, nói rõ trong câu trả lời.
 
 ## UI và state
 

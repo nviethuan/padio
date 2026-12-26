@@ -147,7 +147,6 @@ describe('useRadio khởi tạo', () => {
     expect(h.current.loggedIn).toBe(true);
     expect(h.current.title).toBe('MP3 Radio');
     expect(h.current.playing).toBe(false);
-    expect(h.current.mode).toBe('sync');
 
     h.view.unmount();
     expect(h.engines()[0].calls).toContain('destroy');
@@ -157,13 +156,10 @@ describe('useRadio khởi tạo', () => {
   it('title và status cập nhật từ WS /status', async () => {
     const h = setupHook();
     await settle();
-    const engine = h.engines()[0];
-
     act(() => setStatus({ ...defaultStatus, track: 'one.mp3', position: 1, duration: 10, listeners: 2 }));
     expect(h.current.title).toBe('one');
     expect(h.current.status.listeners).toBe(2);
     expect(h.current.status.track).toBe('one.mp3');
-    expect(engine.handleStatusCalls.at(-1)?.[3]).toBe(false);
 
     act(() => setStatus({ ...defaultStatus, track: '', running: false }));
     expect(h.current.title).toBe('Radio đang dừng');
@@ -178,81 +174,6 @@ describe('useRadio khởi tạo', () => {
     act(() => socketInstances[0].receive('khong phai json'));
     expect(h.current.title).toBe('MP3 Radio');
     expect(h.current.status.listeners).toBe(0);
-  });
-});
-
-describe('useRadio ping/pong và đồng bộ', () => {
-  	it('gửi ping và nhận pong: cập nhật status, tính RTT, báo engine mẫu mới', async () => {
-    let now = 100;
-    vi.spyOn(performance, 'now').mockImplementation(() => now);
-
-    const h = setupHook();
-    await settle();
-    const statusSock = socketInstances[0];
-    expect(statusSock.sent).toContain('ping');
-
-    now = 130;
-    act(() => setStatus({ ...defaultStatus, track: 'one.mp3', position: 2, duration: 10, pong: true }));
-    await settle();
-
-    expect(h.current.status.track).toBe('one.mp3');
-    const engine = h.engines()[0];
-    const call = engine.handleStatusCalls.at(-1);
-    expect(call?.[0]).toMatchObject({ track: 'one.mp3', position: 2 });
-    expect(call?.[1]).toBe(30);
-    expect(call?.[2]).toBe(130);
-    expect(call?.[3]).toBe(true);
-  });
-
-  it('không gửi ping khi WebSocket đang đóng', async () => {
-    const h = setupHook();
-    await settle();
-    const statusSock = socketInstances[0];
-    statusSock.setOpen(false);
-    statusSock.sent.length = 0;
-
-    // visibilitychange gọi pollOnce
-    await act(async () => {
-      document.dispatchEvent(new Event('visibilitychange'));
-      await Promise.resolve();
-    });
-    expect(statusSock.sent).toHaveLength(0);
-  });
-
-  	it('ping quá 4 giây thì bỏ chờ, pong đến sau không cập nhật', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    const h = setupHook();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(0);
-    });
-    const engine = h.engines()[0];
-    engine.handleStatusCalls.length = 0;
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(4000);
-    });
-    act(() => setStatus({ ...defaultStatus, track: 'late.mp3', pong: true }));
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(0);
-    });
-
-    expect(engine.handleStatusCalls).toHaveLength(0);
-    expect(h.current.status.track).toBe('');
-    h.view.unmount();
-  });
-
-  it('visibilitychange khi tab hiện lại: đồng bộ engine và hỏi trạng thái', async () => {
-    const h = setupHook();
-    await settle();
-    const statusSock = socketInstances[0];
-    statusSock.sent.length = 0;
-
-    await act(async () => {
-      document.dispatchEvent(new Event('visibilitychange'));
-      await Promise.resolve();
-    });
-    expect(h.engines()[0].calls).toContain('handleVisibilityChange:false');
-    expect(statusSock.sent).toContain('ping');
   });
 });
 
@@ -430,12 +351,9 @@ describe('useRadio điều khiển radio và phát', () => {
     expect(h.current.message).toBe('server lỗi');
   });
 
-  it('radioNext/radioPrev/playTrack gọi API, báo engine afterJump và hỏi lại trạng thái', async () => {
+  it('radioNext/radioPrev/playTrack gọi API', async () => {
     const h = setupHook();
     await settle();
-    const engine = h.engines()[0];
-    const statusSock = h.sockets()[0];
-    statusSock.sent.length = 0;
 
     await act(async () => {
       h.current.radioNext();
@@ -444,8 +362,6 @@ describe('useRadio điều khiển radio và phát', () => {
     });
     await settle();
     expect(apiMocks.radioNext).toHaveBeenCalledTimes(1);
-    expect(engine.calls).toContain('afterJump');
-    expect(statusSock.sent).toContain('ping');
     expect(h.current.status.running).toBe(true);
 
     await act(async () => {
@@ -489,7 +405,7 @@ describe('useRadio điều khiển radio và phát', () => {
     expect(h.current.message).toBe('không đổi được bài');
   });
 
-  it('togglePlay, resync, changeMode, nudgeOffset gọi engine; callback engine cập nhật state', async () => {
+  it('togglePlay gọi engine và callback engine cập nhật state', async () => {
     const h = setupHook();
     await settle();
     const engine = h.engines()[0];
@@ -502,23 +418,8 @@ describe('useRadio điều khiển radio và phát', () => {
     act(() => h.current.togglePlay());
     expect(engine.calls).toContain('stop');
 
-    act(() => h.current.resync());
-    expect(engine.calls.filter((c) => c === 'start')).toHaveLength(2);
-
-    act(() => h.current.changeMode('live'));
-    expect(engine.setModeCalls).toEqual(['live']);
-    act(() => engine.cb.onMode('live'));
-    expect(h.current.mode).toBe('live');
-
-    act(() => h.current.nudgeOffset(20));
-    expect(engine.nudgeCalls).toEqual([20]);
-    act(() => engine.cb.onOffset(20));
-    expect(h.current.offset).toBe(20);
-
     act(() => engine.cb.onState('đang tải'));
     expect(h.current.message).toBe('đang tải');
-    act(() => engine.cb.onDrift('lệch 10 ms'));
-    expect(h.current.drift).toBe('lệch 10 ms');
   });
 });
 
