@@ -251,7 +251,7 @@ describe('useRadio ping/pong và đồng bộ', () => {
       document.dispatchEvent(new Event('visibilitychange'));
       await Promise.resolve();
     });
-    expect(h.engines()[0].calls).toContain('handleVisibilityChange');
+    expect(h.engines()[0].calls).toContain('handleVisibilityChange:false');
     expect(statusSock.sent).toContain('ping');
   });
 });
@@ -664,4 +664,3 @@ describe('useRadio Media Session', () => {
     expect(callsFor('previoustrack').at(-1)?.[1]).toBeNull();
   });
 });
-

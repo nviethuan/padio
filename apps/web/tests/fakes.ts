@@ -48,8 +48,8 @@ export class FakeRadioEngine {
     this.calls.push('afterJump');
     return Promise.resolve();
   }
-  handleVisibilityChange() {
-    this.calls.push('handleVisibilityChange');
+  handleVisibilityChange(hidden: boolean) {
+    this.calls.push('handleVisibilityChange:' + hidden);
   }
   destroy() {
     this.calls.push('destroy');
