@@ -361,19 +361,35 @@ describe('RadioEngine.stop và nudge', () => {
 });
 
 describe('RadioEngine đồng bộ khi đổi trạng thái', () => {
-  it('handleVisibilityChange chỉ đồng bộ lại khi audio đang dừng', async () => {
+  it('khi trang ẩn lúc sync thì chuyển sang stream liên tục trước khi bài kết thúc', async () => {
+    const { engine, audio, ping } = makeEngine();
+    engine.start();
+    await advance(200);
+    expect(ping).toHaveBeenCalledTimes(3);
+
+    engine.handleVisibilityChange(true);
+    await advance(0);
+    expect(audio.src).toMatch(/^\/api\/v1\/stream\?_=/);
+    expect(audio.playCalls).toBeGreaterThanOrEqual(2); // unlock + stream
+
+    engine.handleVisibilityChange(false);
+    await advance(200);
+    expect(ping).toHaveBeenCalledTimes(6);
+  });
+
+  it('khi trang hiện, chỉ đồng bộ lại nếu audio sync đang dừng', async () => {
     const { engine, audio, ping } = makeEngine();
     engine.start();
     await advance(200);
     expect(ping).toHaveBeenCalledTimes(3);
 
     audio.paused = true;
-    engine.handleVisibilityChange();
+    engine.handleVisibilityChange(false);
     await advance(200);
     expect(ping).toHaveBeenCalledTimes(6);
 
     audio.paused = false;
-    engine.handleVisibilityChange();
+    engine.handleVisibilityChange(false);
     await advance(200);
     expect(ping).toHaveBeenCalledTimes(6);
   });

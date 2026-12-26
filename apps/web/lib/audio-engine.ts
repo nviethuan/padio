@@ -88,6 +88,10 @@ export class RadioEngine {
   private seekT = 0;
   private driftTimer: ReturnType<typeof setInterval> | null = null;
   private destroyed = false;
+  // iOS có thể không cho thay source sau khi bài sync đã kết thúc trong nền.
+  // Khi trang bị ẩn, đổi sang stream liên tục trước khi điều đó xảy ra; khi quay
+  // lại thì trả về chế độ sync mà người dùng đã chọn.
+  private backgroundLive = false;
 
   constructor(cb: EngineCallbacks, pingFn: PingFn) {
     this.cb = cb;
@@ -176,7 +180,19 @@ export class RadioEngine {
     if (this.playing) this.updatePosState();
   }
 
-  handleVisibilityChange(): void {
+  handleVisibilityChange(hidden: boolean): void {
+    if (hidden) {
+      if (this.playing && this.mode === 'sync' && !this.backgroundLive) {
+        this.backgroundLive = true;
+        void this.startLive();
+      }
+      return;
+    }
+    if (this.backgroundLive) {
+      this.backgroundLive = false;
+      if (this.playing && this.mode === 'sync') void this.load();
+      return;
+    }
     if (this.playing && this.mode === 'sync' && (this.a.paused || this.a.ended)) {
       void this.load();
     }

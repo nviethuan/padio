@@ -180,15 +180,15 @@ export function useRadio() {
     return () => clearInterval(id);
   }, [pollOnce]);
 
-  // Quay lại tab: đồng bộ lại audio và trạng thái.
+  // Trước khi iOS đóng băng trang khi khóa màn hình, engine chuyển sync sang
+  // stream liên tục để không phải thay source đúng lúc bài kết thúc.
   useEffect(() => {
-    const onVisible = () => {
-      if (document.hidden) return;
-      engineRef.current?.handleVisibilityChange();
-      pollOnce();
+    const onVisibilityChange = () => {
+      engineRef.current?.handleVisibilityChange(document.hidden);
+      if (!document.hidden) pollOnce();
     };
-    document.addEventListener('visibilitychange', onVisible);
-    return () => document.removeEventListener('visibilitychange', onVisible);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
   }, [pollOnce]);
 
   const checkMe = useCallback(async () => {
