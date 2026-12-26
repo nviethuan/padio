@@ -4,7 +4,7 @@ import LoginModal from '@/components/LoginModal';
 import MarqueeTitle from '@/components/MarqueeTitle';
 import RadioApp from '@/components/RadioApp';
 import TrackList from '@/components/TrackList';
-import type { DiskStatus, Job, PlayMode, Status } from '@/lib/types';
+import type { DiskStatus, Job, Status } from '@/lib/types';
 import { click, renderElement, setInputValue, submit } from './helpers';
 
 const hookState = vi.hoisted(() => ({ value: null as unknown }));
@@ -17,10 +17,7 @@ interface RadioState {
   status: Status;
   title: string;
   playing: boolean;
-  mode: PlayMode;
-  offset: number;
   message: string;
-  drift: string;
   loggedIn: boolean;
   loginOpen: boolean;
   tracks: string[];
@@ -28,9 +25,6 @@ interface RadioState {
   diskLow: boolean;
   job: Job | null;
   togglePlay: ReturnType<typeof vi.fn>;
-  resync: ReturnType<typeof vi.fn>;
-  changeMode: ReturnType<typeof vi.fn>;
-  nudgeOffset: ReturnType<typeof vi.fn>;
   toggleRadio: ReturnType<typeof vi.fn>;
   radioNext: ReturnType<typeof vi.fn>;
   radioPrev: ReturnType<typeof vi.fn>;
@@ -49,10 +43,7 @@ function makeState(over: Partial<RadioState> = {}): RadioState {
     status: { track: '', position: 0, duration: 0, listeners: 0, running: true },
     title: 'MP3 Radio',
     playing: false,
-    mode: 'sync',
-    offset: 0,
     message: '',
-    drift: '',
     loggedIn: false,
     loginOpen: false,
     tracks: [],
@@ -60,9 +51,6 @@ function makeState(over: Partial<RadioState> = {}): RadioState {
     diskLow: false,
     job: null,
     togglePlay: vi.fn(),
-    resync: vi.fn(),
-    changeMode: vi.fn(),
-    nudgeOffset: vi.fn(),
     toggleRadio: vi.fn(),
     radioNext: vi.fn(),
     radioPrev: vi.fn(),
@@ -133,23 +121,6 @@ describe('RadioApp', () => {
     click(el.querySelector('#btn')!);
     expect(state.togglePlay).toHaveBeenCalledTimes(1);
 
-    const resyncButton = Array.from(el.querySelectorAll('.row .pill')).find((b) => b.textContent?.includes('Đồng bộ lại'));
-    click(resyncButton!);
-    expect(state.resync).toHaveBeenCalledTimes(1);
-
-    const syncBtn = Array.from(el.querySelectorAll('.seg button')).find((b) => b.textContent?.includes('Đồng bộ chính xác'));
-    click(syncBtn!);
-    expect(state.changeMode).toHaveBeenCalledWith('sync');
-    const liveBtn = Array.from(el.querySelectorAll('.seg button')).find((b) => b.textContent === 'Live');
-    click(liveBtn!);
-    expect(state.changeMode).toHaveBeenCalledWith('live');
-
-    // nudge
-    const trimButtons = el.querySelectorAll('.trim button');
-    click(trimButtons[0]);
-    click(trimButtons[1]);
-    expect(state.nudgeOffset.mock.calls).toEqual([[-20], [20]]);
-
     // đổi tên / xoá / chọn bài trong TrackList
     const rows = el.querySelectorAll('#tracks .tr');
     click(rows[0]);
@@ -215,13 +186,11 @@ describe('RadioApp', () => {
     view.unmount();
   });
 
-  it('hiển thị trạng thái job và mode live/sync', () => {
+  it('hiển thị trạng thái job', () => {
     const job: Job = { id: 1, url: 'https://youtu.be/a', status: 'downloading', progress: 42.4, title: 'My Song' };
-    const view = renderApp(makeState({ job, mode: 'live', offset: 20, drift: 'lệch +10 ms' }));
+    const view = renderApp(makeState({ job }));
     const el = view.container;
     expect(el.querySelector('#jobs')?.textContent).toBe('My Song — đang tải 42%');
-    expect((el.querySelector('.trim') as HTMLElement).style.display).toBe('none');
-    expect((el.querySelector('#drift') as HTMLElement).style.display).toBe('none');
 
     // trạng thái job khác
     const cases: Array<[Job, string]> = [
@@ -236,14 +205,9 @@ describe('RadioApp', () => {
     }
 
     // job null
-    hookState.value = makeState({ job: null, mode: 'sync', offset: -20, drift: 'lệch -10 ms' });
+    hookState.value = makeState({ job: null });
     view.rerender(<RadioApp />);
     expect(el.querySelector('#jobs')?.textContent).toBe('');
-    expect((el.querySelector('.trim') as HTMLElement).style.display).toBe('flex');
-    expect((el.querySelector('#drift') as HTMLElement).style.display).toBe('block');
-    expect(el.querySelector('#off')?.textContent).toBe('-20 ms');
-    expect(el.querySelector('#drift')?.textContent).toBe('lệch -10 ms');
-    expect(el.querySelector('.seg .sel')?.textContent).toBe('Đồng bộ chính xác');
 
     // radio dừng + đang phát
     hookState.value = makeState({ loggedIn: true, status: { track: '', position: 0, duration: 0, listeners: 0, running: false }, playing: true });

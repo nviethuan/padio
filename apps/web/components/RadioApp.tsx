@@ -111,31 +111,6 @@ export default function RadioApp() {
           </div>
         )}
 
-        <div className="row">
-          <button className="pill" onClick={r.resync}>
-            ⟳ Đồng bộ lại
-          </button>
-          <div className="seg">
-            <button className={r.mode === 'sync' ? 'sel' : ''} onClick={() => r.changeMode('sync')}>
-              Đồng bộ chính xác
-            </button>
-            <button className={r.mode === 'live' ? 'sel' : ''} onClick={() => r.changeMode('live')}>
-              Live
-            </button>
-          </div>
-        </div>
-
-        <div className="trim" style={{ display: r.mode === 'sync' ? 'flex' : 'none' }}>
-          <span>Bù trễ thiết bị</span>
-          <button onClick={() => r.nudgeOffset(-20)}>−</button>
-          <b id="off">{(r.offset > 0 ? '+' : '') + r.offset} ms</b>
-          <button onClick={() => r.nudgeOffset(20)}>+</button>
-        </div>
-
-        <div id="drift" style={{ display: r.mode === 'sync' ? 'block' : 'none' }}>
-          {r.drift}
-        </div>
-
         {r.loggedIn && (
           <>
             <form id="add" onSubmit={(e) => void submitAdd(e)}>

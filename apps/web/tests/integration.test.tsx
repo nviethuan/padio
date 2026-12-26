@@ -435,29 +435,13 @@ describe('integration: RadioApp với backend giả', () => {
       expect(el.querySelector('#add')).toBeNull();
       expect(el.querySelector('#logb')?.textContent).toBe('Đăng nhập');
 
-      // phát: engine mở khoá rồi đồng bộ file gốc qua WS ping/pong thật
+      // phát: engine mở khoá rồi giữ stream liên tục qua các bài.
       await clickAsync(el.querySelector('#btn')!);
       await waitFor(() => el.querySelector('#live')?.className === 'live on');
       const audio = FakeAudio.instances[0];
       expect(audio).toBeDefined();
-      await waitFor(() => audio.src === '/api/v1/tracks/one.mp3/audio');
-      expect(audio.playCalls).toBeGreaterThanOrEqual(1);
-
-      audio.duration = 10;
-      act(() => audio.onloadedmetadata?.());
-      await waitFor(() => audio.playCalls >= 2);
-      expect(audio.currentTime).toBeGreaterThan(1);
-      expect(audio.currentTime).toBeLessThan(2);
-
-      // chuyển sang live: audio lấy /api/v1/stream
-      await clickAsync(buttonByText(el, '.seg button', 'Live'));
       await waitFor(() => audio.src.startsWith('/api/v1/stream?_='));
-      expect((el.querySelector('.trim') as HTMLElement).style.display).toBe('none');
-
-      // về lại sync: đồng bộ file gốc lần nữa
-      await clickAsync(buttonByText(el, '.seg button', 'Đồng bộ chính xác'));
-      await waitFor(() => audio.src === '/api/v1/tracks/one.mp3/audio');
-      expect((el.querySelector('.trim') as HTMLElement).style.display).toBe('flex');
+      expect(audio.playCalls).toBeGreaterThanOrEqual(2);
 
       // dừng phát
       await clickAsync(el.querySelector('#btn')!);

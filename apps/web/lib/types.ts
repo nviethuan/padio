@@ -1,5 +1,3 @@
-export type PlayMode = 'sync' | 'live';
-
 export interface Status {
   track: string;
   position: number;
