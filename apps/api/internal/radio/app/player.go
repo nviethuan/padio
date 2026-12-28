@@ -36,10 +36,11 @@ type Status struct {
 
 // Player đọc playlist, phát theo thời gian thực và xử lý yêu cầu chuyển bài.
 type Player struct {
-	store   port.TrackStore
-	hub     port.Broadcaster
-	shuffle bool
-	next    time.Time // thời điểm chunk kế tiếp cần được phát
+	normalize port.NormalizeMP3
+	store     port.TrackStore
+	hub       port.Broadcaster
+	shuffle   bool
+	next      time.Time // thời điểm chunk kế tiếp cần được phát
 
 	mu        sync.Mutex
 	queue     []string     // bài chèn trước, phát ngay sau bài hiện tại
@@ -62,6 +63,11 @@ func NewPlayer(store port.TrackStore, hub port.Broadcaster, shuffle bool) *Playe
 		running: true,
 		wake:    make(chan struct{}, 1),
 	}
+}
+
+// SetNormalizer cấu hình bộ chuyển mã trước khi chạy Run.
+func (p *Player) SetNormalizer(normalize port.NormalizeMP3) {
+	p.normalize = normalize
 }
 
 // SetOnChange đặt hàm được gọi khi trạng thái có thể đã đổi.
@@ -310,6 +316,25 @@ func (p *Player) playFile(ctx context.Context, path string) error {
 	if pos >= end {
 		return errors.New("không có dữ liệu MP3")
 	}
+	// Giữ cùng cấu hình giải mã để Safari không phải mở lại stream giữa hai bài.
+	sig := domain.MP3Signature(data[pos:end])
+	if p.normalize != nil && sig != "" && sig != domain.StreamSignature {
+		converted, err := p.normalize(ctx, data[pos:end])
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if p.hasJump() {
+			return errJump
+		}
+		if !p.IsRunning() {
+			return nil
+		}
+		if err != nil {
+			log.Printf("không thể chuyển mã %s, phát bản gốc: %v", name, err)
+		} else if domain.MP3Signature(converted) == domain.StreamSignature && domain.TrackDuration(converted) > 0 {
+			data, pos, end, sig = converted, 0, len(converted), domain.StreamSignature
+		}
+	}
 	dur := domain.TrackDuration(data[pos:end])
 	if dur == 0 {
 		return errors.New("không có frame MP3 hợp lệ")
@@ -319,7 +344,7 @@ func (p *Player) playFile(ctx context.Context, path string) error {
 	}
 	// Trình duyệt dừng stream nếu sample rate/kênh đổi giữa chừng (lỗi giải mã).
 	// Khi cấu hình âm thanh khác bài trước, đóng các stream hiện có để client nối lại.
-	if sig := domain.MP3Signature(data[pos:end]); sig != "" {
+	if sig != "" {
 		p.mu.Lock()
 		changed := p.streamSig != "" && p.streamSig != sig
 		p.streamSig = sig

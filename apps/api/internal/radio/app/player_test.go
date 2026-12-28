@@ -431,3 +431,28 @@ func TestPlayerSignatureChangeStopsStreams(t *testing.T) {
 		t.Fatalf("Stops = %d, want 1 (cung cau hinh)", hub.Stops())
 	}
 }
+
+func TestPlayerContinuousMixedRates(t *testing.T) {
+	stereo := makeMP3WithRate(0, 2)
+	joint := makeMP3WithRate(0, 2)
+	joint[3] = 0x40
+	store := newPlayerStore(map[string][]byte{"a": stereo, "b": joint, "c": makeMP3WithRate(1, 2)})
+	hub := newFakeHub()
+	p := NewPlayer(store, hub, false)
+	calls := 0
+	p.SetNormalizer(func(ctx context.Context, data []byte) ([]byte, error) {
+		calls++
+		if data[2] != 0x94 {
+			t.Fatal("chỉ chuyển mã bài 48 kHz")
+		}
+		return stereo, nil
+	})
+	for _, name := range []string{"a", "b", "c", "a"} {
+		if err := p.playFile(context.Background(), name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if calls != 1 || hub.Stops() != 0 || hub.ChunkCount() != 4 {
+		t.Fatalf("normalize=%d stops=%d chunks=%d", calls, hub.Stops(), hub.ChunkCount())
+	}
+}
