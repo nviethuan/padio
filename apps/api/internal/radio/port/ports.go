@@ -1,6 +1,7 @@
 package port
 
 import (
+	"context"
 	"io"
 	"time"
 
@@ -12,6 +13,9 @@ type Chunk struct {
 	Data []byte
 	Dur  time.Duration
 }
+
+// NormalizeMP3 chuyển audio sang cấu hình domain.StreamSignature để phát liên tục.
+type NormalizeMP3 func(context.Context, []byte) ([]byte, error)
 
 // Broadcaster phát audio tới mọi client đang nghe.
 type Broadcaster interface {

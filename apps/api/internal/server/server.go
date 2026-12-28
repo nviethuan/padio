@@ -44,6 +44,7 @@ func New(ctx context.Context, cfg config.Config) *App {
 	store := radioinfra.NewFileStore(cfg.MusicDir)
 	hub := radioinfra.NewHub(cfg.Prebuffer)
 	player := radioapp.NewPlayer(store, hub, cfg.Shuffle)
+	player.SetNormalizer(radioinfra.NormalizeMP3)
 	space := disk.NewChecker(cfg.MusicDir, cfg.MinFreeBytes)
 
 	statusRoom := ws.NewRoom(func() []byte { return radiohttp.StatusJSON(player, false) })

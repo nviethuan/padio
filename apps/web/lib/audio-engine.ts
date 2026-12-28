@@ -40,6 +40,7 @@ export class RadioEngine {
   private playing = false;
   private gen = 0;
   private retry: ReturnType<typeof setTimeout> | null = null;
+  private buffering: ReturnType<typeof setTimeout> | null = null;
   private silent: string | null = null;
   private destroyed = false;
 
@@ -50,6 +51,7 @@ export class RadioEngine {
     this.a.addEventListener('ended', this.onEnded);
     this.a.addEventListener('error', this.onError);
     this.a.addEventListener('stalled', this.onStalled);
+    this.a.addEventListener('waiting', this.onStalled);
     this.a.addEventListener('playing', this.onPlayingEvent);
   }
 
@@ -74,10 +76,12 @@ export class RadioEngine {
 
   destroy(): void {
     this.destroyed = true;
+    this.gen++;
     this.clearRetry();
     this.a.removeEventListener('ended', this.onEnded);
     this.a.removeEventListener('error', this.onError);
     this.a.removeEventListener('stalled', this.onStalled);
+    this.a.removeEventListener('waiting', this.onStalled);
     this.a.removeEventListener('playing', this.onPlayingEvent);
     this.a.pause();
     this.a.removeAttribute('src');
@@ -85,7 +89,13 @@ export class RadioEngine {
     if (this.silent) URL.revokeObjectURL(this.silent);
   }
 
+  private clearBuffering(): void {
+    if (this.buffering !== null) clearTimeout(this.buffering);
+    this.buffering = null;
+  }
+
   private clearRetry(): void {
+    this.clearBuffering();
     if (this.retry) {
       clearTimeout(this.retry);
       this.retry = null;
@@ -118,6 +128,7 @@ export class RadioEngine {
       if (g === this.gen) this.emitState('');
     } catch (e) {
       if (g !== this.gen || (e instanceof DOMException && e.name === 'AbortError')) return;
+      this.clearRetry();
       this.setPlaying(false);
       this.setPlayback('paused');
       this.emitState('Bấm lại để phát');
@@ -135,10 +146,20 @@ export class RadioEngine {
   private onError = (): void => this.reconnect();
 
   private onStalled = (): void => {
-    if (this.playing) this.emitState('Đang đệm...');
+    if (!this.playing || this.retry !== null || this.buffering !== null) return;
+    this.emitState('Đang đệm...');
+    // Safari có thể kẹt ở waiting mà không phát ended/error. Chỉ nối lại
+    // nếu đồng hồ audio thực sự đứng yên trong 8 giây.
+    const position = this.a.currentTime;
+    this.buffering = setTimeout(() => {
+      this.buffering = null;
+      if (this.a.currentTime === position) this.reconnect();
+      else this.emitState('');
+    }, 8000);
   };
 
   private onPlayingEvent = (): void => {
+    this.clearBuffering();
     if (this.playing) {
       this.emitState('');
       this.setPlayback('playing');

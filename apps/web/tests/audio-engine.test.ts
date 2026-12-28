@@ -5,6 +5,7 @@ class FakeAudio extends EventTarget {
   static instance: FakeAudio;
   preload = '';
   src = '';
+  currentTime = 0;
   paused = true;
   playCalls = 0;
   pauseCalls = 0;
@@ -64,6 +65,34 @@ describe('RadioEngine stream liên tục', () => {
     audio.dispatchEvent(new Event('error'));
     await vi.advanceTimersByTimeAsync(400);
     expect(audio.playCalls).toBe(plays + 2);
+  });
+
+  it('tự nối lại nếu Safari kẹt khi chuyển bài, kể cả lần thứ hai', async () => {
+    const { engine, audio } = makeEngine();
+    engine.start();
+    for (const event of ['waiting', 'stalled']) {
+      const plays = audio.playCalls;
+      audio.dispatchEvent(new Event(event));
+      await vi.advanceTimersByTimeAsync(8400);
+      expect(audio.playCalls).toBe(plays + 1);
+      audio.dispatchEvent(new Event('playing'));
+    }
+  });
+
+  it('giữ stream khi vẫn phát, đệm xong hoặc đã bấm dừng', async () => {
+    const { engine, audio } = makeEngine();
+    engine.start();
+    const plays = audio.playCalls;
+    audio.dispatchEvent(new Event('stalled'));
+    audio.currentTime++;
+    await vi.advanceTimersByTimeAsync(9000);
+    audio.dispatchEvent(new Event('waiting'));
+    audio.dispatchEvent(new Event('playing'));
+    await vi.advanceTimersByTimeAsync(9000);
+    audio.dispatchEvent(new Event('waiting'));
+    engine.stop();
+    await vi.advanceTimersByTimeAsync(9000);
+    expect(audio.playCalls).toBe(plays);
   });
 
   it('dừng và huỷ retry khi người dùng stop', async () => {

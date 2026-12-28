@@ -14,8 +14,11 @@ var (
 	rateV2    = [3]int{22050, 24000, 16000}
 )
 
+// StreamSignature là MPEG1 Layer III, hai kênh, 44100 Hz.
+const StreamSignature = "v3-l1-m0-s0"
+
 // MP3Signature mô tả cấu hình giải mã của frame MP3 đầu tiên trong b
-// (phiên bản MPEG, layer, chế độ kênh, sample rate).
+// (phiên bản MPEG, layer, số kênh, sample rate).
 func MP3Signature(b []byte) string {
 	for pos := 0; pos+4 <= len(b); {
 		if _, _, ok := ParseFrame(b[pos:]); !ok {
@@ -23,7 +26,12 @@ func MP3Signature(b []byte) string {
 			continue
 		}
 		h := b[pos:]
-		return fmt.Sprintf("v%d-l%d-m%d-s%d", (h[1]>>3)&3, (h[1]>>1)&3, (h[3]>>6)&3, (h[2]>>2)&3)
+		// Stereo, joint stereo và dual channel đều giải mã ra hai kênh.
+		mode := h[3] >> 6
+		if mode != 3 {
+			mode = 0
+		}
+		return fmt.Sprintf("v%d-l%d-m%d-s%d", (h[1]>>3)&3, (h[1]>>1)&3, mode, (h[2]>>2)&3)
 	}
 	return ""
 }
